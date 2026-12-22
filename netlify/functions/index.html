@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Razed Search</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #0f1115; color: #e4e6eb; min-height: 100vh; padding: 24px; }
+    .container { max-width: 760px; margin: 0 auto; }
+    .header { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
+    .logo { font-size: 22px; font-weight: 700; color: #fff; letter-spacing: -0.5px; text-decoration: none; }
+    .logo span { color: #6366f1; }
+    form { flex: 1; display: flex; gap: 8px; }
+    input { flex: 1; background: #1a1d24; border: 1px solid #2b303b; color: #fff; padding: 12px 16px; border-radius: 12px; font-size: 16px; outline: none; }
+    input:focus { border-color: #6366f1; }
+    button { background: #6366f1; color: #fff; border: none; padding: 0 20px; border-radius: 12px; font-weight: 600; cursor: pointer; }
+    button:hover { background: #4f46e5; }
+    .tabs { display: flex; gap: 16px; margin-bottom: 20px; border-bottom: 1px solid #1f232d; padding-bottom: 10px; }
+    .tab { color: #8b92a5; cursor: pointer; font-size: 14px; font-weight: 500; }
+    .tab.active { color: #6366f1; }
+    .item { margin-bottom: 22px; }
+    .cite { font-size: 12px; color: #8b92a5; margin-bottom: 4px; word-break: break-all; }
+    .title { font-size: 18px; color: #818cf8; text-decoration: none; display: inline-block; margin-bottom: 6px; }
+    .title:hover { text-decoration: underline; }
+    .snippet { font-size: 14px; line-height: 1.5; color: #b0b6c6; }
+    .images { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+    .images a { display: block; background: #1a1d24; border-radius: 10px; overflow: hidden; text-decoration: none; }
+    .images img { width: 100%; height: 130px; object-fit: cover; display: block; }
+    .images span { display: block; padding: 8px; font-size: 12px; color: #ccc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <a href="/" class="logo">Razed<span>.</span></a>
+      <form id="searchForm">
+        <input type="text" id="query" placeholder="Поиск в интернете..." autocomplete="off" />
+        <button type="submit">Найти</button>
+      </form>
+    </div>
+    <div class="tabs">
+      <div class="tab active" data-type="search">Все</div>
+      <div class="tab" data-type="images">Картинки</div>
+      <div class="tab" data-type="videos">Видео</div>
+      <div class="tab" data-type="news">Новости</div>
+    </div>
+    <div id="results"></div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const input = document.getElementById("query");
+    const results = document.getElementById("results");
+    let currentType = params.get("type") || "search";
+
+    document.querySelectorAll(".tab").forEach(tab => {
+      tab.classList.toggle("active", tab.dataset.type === currentType);
+      tab.onclick = () => {
+        currentType = tab.dataset.type;
+        document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+        tab.classList.add("active");
+        if (input.value.trim()) runSearch(input.value.trim());
+      };
+    });
+
+    document.getElementById("searchForm").onsubmit = (e) => {
+      e.preventDefault();
+      const q = input.value.trim();
+      if (q) runSearch(q);
+    };
+
+    async function runSearch(q) {
+      history.replaceState(null, "", `?q=${encodeURIComponent(q)}&type=${currentType}`);
+      results.innerHTML = "<p style='color:#8b92a5'>Загрузка...</p>";
+      const res = await fetch(`/.netlify/functions/search?q=${encodeURIComponent(q)}&type=${currentType}`);
+      const data = await res.json();
+      results.innerHTML = "";
+
+      if (currentType === "images" && data.images) {
+        const grid = document.createElement("div");
+        grid.className = "images";
+        data.images.forEach(img => {
+          grid.innerHTML += `<a href="${img.link}" target="_blank"><img src="${img.imageUrl}" loading="lazy"><span>${img.title}</span></a>`;
+        });
+        results.appendChild(grid);
+        return;
+      }
+
+      const list = data.organic || data.videos || data.news || [];
+      if (!list.length) {
+        results.innerHTML = "<p style='color:#8b92a5'>Ничего не найдено.</p>";
+        return;
+      }
+
+      list.forEach(item => {
+        results.innerHTML += `
+          <div class="item">
+            <div class="cite">${item.link}</div>
+            <a class="title" href="${item.link}" target="_blank">${item.title}</a>
+            <div class="snippet">${item.snippet || item.channel || ""}</div>
+          </div>`;
+      });
+    }
+
+    if (params.get("q")) {
+      input.value = params.get("q");
+      runSearch(params.get("q"));
+    }
+  </script>
+</body>
+</html>
